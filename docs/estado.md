@@ -19,12 +19,13 @@ Registro de por dónde vamos y de las diferencias entre el `README.md` (arquitec
 | — | Renombrado | Carpeta `~/CampeLog` → **`~/CamperLog`** · repo GitHub → **`angelmmgc/CamperLog`** (remoto actualizado y verificado) |
 | **Fase 1 · paso 1** | Esqueleto backend | 9 archivos, 579 líneas, verificado (ver §2) |
 | **Fase 1 · paso 1½** | **Tarea C — base de datos** | BD `camperlog`: 3 roles + 13 tablas + seed · `.env` listo con `JWT_SECRET` · prueba PDO **6/6 OK** (ver §2.1) |
+| **Fase 1 · paso 2** | **`src/Repositories/`** | 9 ficheros: Database, Repository base, User, Trip, Expense, Vehicle, Maintenance, Breakdown, Incidence, Dashboard · test plano **127 aserciones, 0 fallos** (ver §2.2) |
 
 ### ▶ Siguiente
 
-**Fase 1 paso 2 — `src/Repositories/`** (PDO sobre `database/camperlog_bd.sql`).
-Después: Auth/JWT → Middleware → endpoints según `docs/api-contract.md` §4 → tests →
-conectar el frontend con `core/http.js`.
+**Fase 1 paso 3 — Auth/JWT + Middleware** (`src/Auth/`, `src/Middleware/`: login con
+`password_verify`, emisión/validación HS256, guard de sesión) → **paso 4** Services +
+Controllers según `docs/api-contract.md` §4 → tests → conectar el frontend con `core/http.js`.
 
 ---
 
@@ -82,6 +83,30 @@ administración necesita `usuarios`).
 
 ---
 
+## 2.2. Verificación de `src/Repositories/` (Fase 1 paso 2 — 13 dic 2026)
+
+**Ficheros (9):** `Database` (PDO única + `SET search_path TO camperlog`) ·
+`Repository` (base: `one/all/run/transaction`) · `UserRepository` ·
+`TripRepository` (+ rutas y posiciones) · `ExpenseRepository` ·
+`VehicleRepository` (+ documentos) · `MaintenanceRepository` ·
+`BreakdownRepository` · `IncidenceRepository` · `DashboardRepository`.
+
+**Test:** `backend/tests/repositories.php` — script plano sin dependencias
+(`php tests/repositories.php`): **127 aserciones, 0 fallos**, todas las
+mutaciones con `rollBack` (la BD queda intacta).
+
+| Bloque | Cobertura destacada |
+| --- | --- |
+| 1 · Database + User | conexión única, `findByEmail` + `password_verify`, hash nunca expuesto, whitelist de update, FK `23503` |
+| 2 · Trip + Expense | `finalize`, cascada de rutas, filtros, `23503` (FK) y `23514` (CHECK de categoría) |
+| 3 · resto | ficha+documentos, estados de mantenimiento/averías, tickets, agregados del dashboard |
+
+**Bugs cazados por los tests:** `finalize()` violaba `chk_viaje_fechas` con
+viajes de inicio futuro (`CURRENT_DATE < inicio` → corregido con `GREATEST`);
+`summary()` tenía comillas SQL duplicadas. Ambos corregidos antes del commit.
+
+---
+
 ## 3. Huecos README ↔ disco
 
 Diferencias verificadas. **No documentar como existentes lo que sigue aquí:**
@@ -92,7 +117,7 @@ Diferencias verificadas. **No documentar como existentes lo que sigue aquí:**
 | `frontend/js/data/mock.js` | Datos de ejemplo | **No existe** |
 | `frontend/tests/run.mjs` | — (ahora marcado ⚠ pendiente en Puesta en marcha) | **No existe** `frontend/tests/` |
 | `frontend/package.json` | Listado en estructura | **No existe** |
-| `backend/src/` (Auth, Controllers, Services, Repositories) | API implementada | **Parcial:** existen `Core/` y `Config/`. **Faltan** Auth, Middleware, Controllers, Services, Repositories |
+| `backend/src/` (Auth, Controllers, Services) | API implementada | **Parcial:** existen `Core/`, `Config/` y `Repositories/` (9 ficheros, 127 tests). **Faltan** Auth, Middleware, Controllers, Services |
 | `database/schema.sql`, `seed.sql` | — (ahora marcados ⚠ placeholders en la estructura) | **0 bytes**; el real es `camperlog_bd.sql` / `camperlog_datos.sql` |
 | `frontend/js/layout/` | Carpeta `layout` | El disco dice **`layaout/`** (typo) |
 | `main-app.js` | Carga el shell privado | Importa `"layout/…"` **sin `./`** y la carpeta se llama `layaout` → **roto** |

@@ -21,7 +21,8 @@ backend/                     API REST (esqueleto listo, resto pendiente)
 ├── public/index.php         Front controller: CORS → Router → JSON. Único archivo expuesto
 ├── src/Core/                Request · Response · Router · HttpException (andamio HTTP puro)
 ├── src/Config/              Config: loader de .env
-├── src/Auth|Middleware|Controllers|Services|Repositories/   ❌ aún no existen
+├── src/Repositories/       ✅ 9 ficheros + tests (127 aserciones)
+├── src/Auth|Middleware|Controllers|Services/   ❌ aún no existen
 ├── .env.example             Plantilla → copiar a .env (nunca se versiona .env)
 └── tests/                   ❌ aún no existe
 frontend/                    Servir por HTTP; no funciona con file://
@@ -44,6 +45,7 @@ cd backend && php -S localhost:8080 -t public    # API → localhost:8080/api/he
 composer lint                                    # php -l de todos los .php
 sudo -u postgres psql < database/camperlog_bd.sql                 # ⚠ DROP SCHEMA CASCADE, solo local (stdin: postgres no lee tu home)
 sudo -u postgres psql -d camperlog < database/camperlog_datos.sql
+cd backend && php tests/repositories.php          # tests de datos (127 aserciones, sin dependencias)
 cd frontend && node tests/run.mjs                # ❌ aún no existe
 ```
 

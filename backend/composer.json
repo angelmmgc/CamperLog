@@ -13,7 +13,7 @@
     },
     "scripts": {
         "serve": "php -S localhost:8080 -t public",
-        "lint": "find src public -name '*.php' -exec php -l {} \\;"
+        "lint": "find src public tests -name '*.php' -exec php -l {} \\;"
     },
     "config": {
         "sort-packages": true

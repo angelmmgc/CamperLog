@@ -16,11 +16,16 @@ declare(strict_types=1);
 require __DIR__ . '/../vendor/autoload.php';
 
 use CamperLog\Config\Config;
+use CamperLog\Repositories\BreakdownRepository;
 use CamperLog\Repositories\Database;
+use CamperLog\Repositories\DashboardRepository;
 use CamperLog\Repositories\ExpenseRepository;
+use CamperLog\Repositories\IncidenceRepository;
+use CamperLog\Repositories\MaintenanceRepository;
 use CamperLog\Repositories\Repository;
 use CamperLog\Repositories\TripRepository;
 use CamperLog\Repositories\UserRepository;
+use CamperLog\Repositories\VehicleRepository;
 
 Config::load(__DIR__ . '/../.env');
 
@@ -298,6 +303,217 @@ try {
 } finally {
     $pdo->rollBack();
 }
+
+// ── 8. VehicleRepository (ficha + documentos) ──────────────────────────
+echo "8. VehicleRepository\n";
+
+$vehicles = new VehicleRepository();
+
+$car1 = $vehicles->findByUsuario(1);
+T::check('findByUsuario(1) devuelve el vehículo', is_array($car1) && isset($car1['id']));
+T::check('matricula presente', is_array($car1) && ($car1['matricula'] ?? '') !== '');
+T::check('km_actual es float', is_array($car1) && is_float($car1['km_actual']));
+T::check('findByUsuario(999999) → null', $vehicles->findByUsuario(999999) === null);
+T::check('findById(999999) → null', $vehicles->findById(999999) === null);
+
+$vehicleId = (int) ($car1['id'] ?? 0);
+$docsBefore = count($vehicles->findDocuments($vehicleId));
+
+$pdo->beginTransaction();
+try {
+    $ok = $vehicles->update($vehicleId, [
+        'km_actual'   => 99999.5,
+        'dimensiones' => '0,00 x 0,00 x 0,00 m',
+        'columna_mala'=> 'x',
+    ]);
+    T::check('update de la ficha (2 columnas)', $ok === true);
+    $updatedCar = $vehicles->findById($vehicleId);
+    T::check('el cambio es visible', ($updatedCar['km_actual'] ?? 0) == 99999.5);
+    T::check('update sin columnas válidas → false', $vehicles->update($vehicleId, ['columna_mala' => 1]) === false);
+
+    $doc = $vehicles->addDocument($vehicleId, [
+        'nombre' => 'Seguro Test',
+        'tipo'   => 'Seguro',
+        'vence'  => '2026-12-31',
+    ]);
+    T::check('addDocument devuelve el documento con id', is_array($doc) && isset($doc['id']));
+    T::check('findDocuments +1', count($vehicles->findDocuments($vehicleId)) === $docsBefore + 1);
+    $docId = (int) ($doc['id'] ?? 0);
+
+    T::check('updateDocument aplica columna válida', $vehicles->updateDocument($docId, ['tipo' => 'ITV', 'columna_mala' => 'x']) === true);
+    T::check('el cambio del doc es visible', ($vehicles->findDocument($docId)['tipo'] ?? '') === 'ITV');
+    T::check('deleteDocument → true', $vehicles->deleteDocument($docId) === true);
+    T::check('deleteDocument repetido → false', $vehicles->deleteDocument($docId) === false);
+} finally {
+    $pdo->rollBack();
+}
+T::check('rollBack: nº de documentos intacto', count($vehicles->findDocuments($vehicleId)) === $docsBefore);
+
+$pdo->beginTransaction();
+try {
+    $badTipo = false;
+    try {
+        $vehicles->addDocument($vehicleId, ['nombre' => 'Doc Malo', 'tipo' => 'NoValido']);
+    } catch (PDOException $e) {
+        $badTipo = $e->getCode() === '23514';
+    }
+    T::check('addDocument con tipo fuera del CHECK → SQLSTATE 23514', $badTipo);
+} finally {
+    $pdo->rollBack();
+}
+
+// ── 9. MaintenanceRepository ───────────────────────────────────────────
+echo "9. MaintenanceRepository\n";
+
+$maint = new MaintenanceRepository();
+
+$allMaint = $maint->findAll();
+T::check('findAll ≥ 5 (seed)', count($allMaint) >= 5, 'total: ' . count($allMaint));
+$pendientes = $maint->findAll(null, 'Pendiente');
+T::check('filtro por estado Pendiente', $pendientes !== [] && array_reduce(
+    $pendientes,
+    static fn (bool $carry, array $m): bool => $carry && $m['estado'] === 'Pendiente',
+    true
+));
+T::check('findAll(999999) → vacío', $maint->findAll(999999) === []);
+
+$pdo->beginTransaction();
+try {
+    $m = $maint->create([
+        'vehiculo_id' => 1,
+        'tipo'        => 'Aceite',
+        'fecha'       => '2026-12-15',
+        'estado'      => 'Pendiente',
+        'coste'       => 45.5,
+    ]);
+    T::check('create devuelve el mantenimiento con id', is_array($m) && isset($m['id']));
+    T::check('coste es float', is_float($m['coste'] ?? null));
+    $mId = (int) ($m['id'] ?? 0);
+    T::check('findAll +1 tras create', count($maint->findAll()) === count($allMaint) + 1);
+
+    T::check('update estado (setMaintenanceEstado)', $maint->update($mId, ['estado' => 'Hecho']) === true);
+    T::check('el cambio es visible', ($maint->findById($mId)['estado'] ?? '') === 'Hecho');
+    T::check('update sin columnas válidas → false', $maint->update($mId, ['columna_mala' => 1]) === false);
+    T::check('delete → true', $maint->delete($mId) === true);
+    T::check('delete repetido → false', $maint->delete($mId) === false);
+} finally {
+    $pdo->rollBack();
+}
+T::check('rollBack: nº de mantenimientos intacto', count($maint->findAll()) === count($allMaint));
+
+$pdo->beginTransaction();
+try {
+    $badEstado = false;
+    try {
+        $maint->create(['vehiculo_id' => 1, 'tipo' => 'X', 'fecha' => '2026-01-01', 'estado' => 'NoValido']);
+    } catch (PDOException $e) {
+        $badEstado = $e->getCode() === '23514';
+    }
+    T::check('create con estado fuera del CHECK → SQLSTATE 23514', $badEstado);
+} finally {
+    $pdo->rollBack();
+}
+
+// ── 10. BreakdownRepository ────────────────────────────────────────────
+echo "10. BreakdownRepository\n";
+
+$breakdowns = new BreakdownRepository();
+
+$allBreak = $breakdowns->findAll();
+T::check('findAll ≥ 5 (seed)', count($allBreak) >= 5, 'total: ' . count($allBreak));
+$abiertas = $breakdowns->findAll(null, 'Abierta');
+T::check('filtro por estado Abierta', $abiertas !== [] && array_reduce(
+    $abiertas,
+    static fn (bool $carry, array $b): bool => $carry && $b['estado'] === 'Abierta',
+    true
+));
+
+$pdo->beginTransaction();
+try {
+    $b = $breakdowns->create([
+        'vehiculo_id'  => 1,
+        'descripcion'  => 'Avería de prueba',
+        'fecha'        => '2026-12-10',
+        'estado'       => 'Abierta',
+        'coste'        => 120.75,
+    ]);
+    T::check('create devuelve la avería con id', is_array($b) && isset($b['id']));
+    T::check('coste es float', is_float($b['coste'] ?? null));
+    $bId = (int) ($b['id'] ?? 0);
+    T::check('findAll +1 tras create', count($breakdowns->findAll()) === count($allBreak) + 1);
+
+    T::check('update estado (setBreakdownEstado)', $breakdowns->update($bId, ['estado' => 'Reparada']) === true);
+    T::check('el cambio es visible', ($breakdowns->findById($bId)['estado'] ?? '') === 'Reparada');
+    T::check('update de id inexistente → false', $breakdowns->update(999999, ['estado' => 'Reparada']) === false);
+    T::check('delete → true', $breakdowns->delete($bId) === true);
+    T::check('delete repetido → false', $breakdowns->delete($bId) === false);
+} finally {
+    $pdo->rollBack();
+}
+T::check('rollBack: nº de averías intacto', count($breakdowns->findAll()) === count($allBreak));
+
+// ── 11. IncidenceRepository (tickets) ──────────────────────────────────
+echo "11. IncidenceRepository\n";
+
+$incidences = new IncidenceRepository();
+
+$allInc = $incidences->findAll();
+T::check('findAll ≥ 5 (seed)', count($allInc) >= 5, 'total: ' . count($allInc));
+T::check('filtro por usuario 1', array_reduce(
+    $incidences->findAll(1),
+    static fn (bool $carry, array $i): bool => $carry && (int) $i['usuario_id'] === 1,
+    true
+));
+
+$pdo->beginTransaction();
+try {
+    $inc = $incidences->create([
+        'usuario_id' => 1,
+        'titulo'     => 'Ticket de prueba',
+        'estado'     => 'Abierta',
+        'prioridad'  => 'Alta',
+    ]);
+    T::check('create devuelve la incidencia con id', is_array($inc) && isset($inc['id']));
+    $incId = (int) ($inc['id'] ?? 0);
+    T::check('findAll +1 tras create', count($incidences->findAll()) === count($allInc) + 1);
+
+    T::check('update estado (updateTicket)', $incidences->update($incId, ['estado' => 'En curso']) === true);
+    T::check('el cambio es visible', ($incidences->findById($incId)['estado'] ?? '') === 'En curso');
+    T::check('update sin columnas válidas → false', $incidences->update($incId, ['columna_mala' => 1]) === false);
+} finally {
+    $pdo->rollBack();
+}
+T::check('rollBack: nº de incidencias intacto', count($incidences->findAll()) === count($allInc));
+
+$pdo->beginTransaction();
+try {
+    $badPrioridad = false;
+    try {
+        $incidences->create(['usuario_id' => 1, 'titulo' => 'X', 'estado' => 'Abierta', 'prioridad' => 'Critical']);
+    } catch (PDOException $e) {
+        $badPrioridad = $e->getCode() === '23514';
+    }
+    T::check('create con prioridad fuera del CHECK → SQLSTATE 23514', $badPrioridad);
+} finally {
+    $pdo->rollBack();
+}
+
+// ── 12. DashboardRepository ────────────────────────────────────────────
+echo "12. DashboardRepository\n";
+
+$dashboard = new DashboardRepository();
+
+$summary = $dashboard->summary();
+T::check('summary devuelve 8 agregados', count($summary) === 8, 'claves: ' . implode(',', array_keys($summary)));
+T::check('viajes ≥ 6 (seed)', (int) ($summary['viajes'] ?? 0) >= 6);
+T::check('viajes_activos ≤ viajes', (int) ($summary['viajes_activos'] ?? 0) <= (int) ($summary['viajes'] ?? 0));
+T::check('km_totales es float', is_float($summary['km_totales'] ?? null));
+T::check('gastos_mes es float', is_float($summary['gastos_mes'] ?? null));
+
+$alerts = $dashboard->alerts();
+T::check('alerts es una lista', is_array($alerts));
+$origenes = array_unique(array_column($alerts, 'origen'));
+T::check('origenes dentro del conjunto', array_diff($origenes, ['documento', 'mantenimiento', 'averia']) === []);
 
 // ── Resumen ────────────────────────────────────────────────────────────
 echo "\n" . str_repeat('─', 46) . "\n";

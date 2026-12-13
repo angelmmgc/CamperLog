@@ -17,7 +17,55 @@ El proyecto se organiza como un monolito modular con separación clara de respon
 
 ## Puesta en marcha
 
-### Servidor estático del frontend (desarrollo)
+### Requisitos
+
+| Herramienta | Versión | Comprobación |
+| --- | --- | --- |
+| PHP | **8.6** con `pdo_pgsql` | `php -v` · `php -m \| grep pdo_pgsql` |
+| Composer | 2.x | `composer -V` |
+| PostgreSQL | 16 | `psql --version` |
+| Python 3 | cualquiera (servidor estático) | `python3 --version` |
+
+### 1. Base de datos
+
+Los scripts de `database/` crean la base de datos `camperlog`, los tres roles de
+aplicación y el esquema completo (13 tablas) con datos de ejemplo. Se pasan por
+**stdin** para que el usuario `postgres` no necesite permisos de lectura sobre tu
+carpeta personal:
+
+```bash
+cd CamperLog
+sudo -u postgres psql < database/camperlog_bd.sql                 # BD + roles + esquema
+sudo -u postgres psql -d camperlog < database/camperlog_datos.sql # datos iniciales
+```
+
+> ⚠ `camperlog_bd.sql` ejecuta `DROP SCHEMA … CASCADE`: **destruye los datos
+> existentes**. Solo para desarrollo local.
+>
+> Si ya eres superusuario de PostgreSQL, vale el modo clásico:
+> `psql -f database/camperlog_bd.sql`.
+
+Roles creados (contraseñas de desarrollo, hardcodeadas en el propio script):
+
+| Rol | Contraseña | Uso |
+| --- | --- | --- |
+| `camperlog_admin` | `C4mperLog!Admin` | API — acceso total a todas las tablas |
+| `camperlog_usuario` | `C4mperLog!User` | usuario normal (sin acceso a `usuarios`) |
+| `camperlog_visitante` | `C4mperLog!Guest` | solo lectura |
+
+### 2. Backend
+
+```bash
+cd backend
+cp .env.example .env                        # conexión y JWT (no se versiona)
+php -r "echo bin2hex(random_bytes(32)), PHP_EOL;"   # → pegar en JWT_SECRET de .env
+composer install                             # autoload, 0 dependencias
+php -S localhost:8080 -t public
+```
+
+Comprueba en <http://localhost:8080/api/health> → `{"data":{"status":"ok",…}}`.
+
+### 3. Frontend (desarrollo)
 
 ```bash
 cd frontend
@@ -26,12 +74,17 @@ python3 -m http.server 8000
 
 Abre <http://localhost:8000/> (o <http://localhost:8000/login.html> y <http://localhost:8000/app.html>).
 
-### Pruebas del frontend
+> ⚠ **Pendiente (Fase 2):** `frontend/js/data/` todavía no existe, así que los
+> módulos que importan `services.js` fallan en consola. Ver `docs/estado.md`.
+
+### 4. Pruebas del frontend
 
 ```bash
 cd frontend
 node tests/run.mjs
 ```
+
+> ⚠ `frontend/tests/` **aún no existe** — ver `docs/estado.md`.
 
 Las pruebas no tienen dependencias externas y cubren migración, gastos, regresión de viajes y rutas, borrado/descarte de rutas, edición de viajes y gastos, mantenimiento, averías, vehículo con documentación, usuarios, acceso, registro seguido de acceso, perfil e incidencias.
 
@@ -211,23 +264,24 @@ La ficha del vehículo se puede editar y los documentos se gestionan por separad
 * El panel principal genera avisos para los documentos vencidos o que vencen en los próximos 30 días.
 * Los datos se guardan en `localStorage` bajo `camperlog.vehicle`, con la forma `{ version: 1, vehicle, documents }`. Es un almacén independiente del resto.
 
-## Base de datos y backend previsto
+## Base de datos y backend
 
-El diseño completo del sistema está documentado en `docs/`. Los scripts en `database/` crean el esquema **PostgreSQL 16** con 13 tablas, 12 claves foráneas, 10 permisos, 17 asignaciones rol-permiso y datos iniciales alineados con la maqueta. La API REST en `backend/` usa **PHP 8.6**, PDO y autenticación **JWT**.
+El diseño completo del sistema está documentado en `docs/`. Los scripts en `database/` crean el esquema **PostgreSQL 16** con 13 tablas, 12 claves foráneas, 10 permisos, 17 asignaciones rol-permiso y datos iniciales alineados con la maqueta (cómo ejecutarlos: [Puesta en marcha](#1-base-de-datos)). La API REST en `backend/` usa **PHP 8.6**, PDO y autenticación **JWT**: el esqueleto (`Core`, `Config`, front controller) está listo y verificado; el resto de capas y endpoints están pendientes — estado real en [`docs/estado.md`](docs/estado.md) y contrato en [`docs/api-contract.md`](docs/api-contract.md).
 
 ## Estructura del repositorio
 
 ```text
-camperlog/
-├── .env.example
+CamperLog/
 ├── .gitignore
 ├── README.md
 ├── database/
-│   ├── schema.sql               # Esquema PostgreSQL 16 (13 tablas, 12 FKs, permisos)
-│   ├── seed.sql                 # Datos iniciales
+│   ├── camperlog_bd.sql           # Esquema PostgreSQL 16 (13 tablas, 12 FKs, roles y permisos)
+│   ├── camperlog_datos.sql        # Datos iniciales (seed)
+│   ├── schema.sql · seed.sql · migrations.sql   # ⚠ placeholders vacíos (ver docs/estado.md)
 │   └── migrations/
 ├── backend/
-│   ├── public/                  # Punto de entrada HTTP de la API
+│   ├── .env.example               # Plantilla → copiar a .env (nunca se versiona .env)
+│   ├── public/                    # Punto de entrada HTTP de la API
 │   ├── src/
 │   │   ├── Config/
 │   │   ├── Auth/

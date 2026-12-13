@@ -42,8 +42,8 @@ cd frontend && python3 -m http.server 8000       # frontend → localhost:8000 (
 cd backend && composer install                   # autoload, 0 dependencias
 cd backend && php -S localhost:8080 -t public    # API → localhost:8080/api/health
 composer lint                                    # php -l de todos los .php
-psql -U angel -d camperlog -f database/camperlog_bd.sql     # ⚠ DROP SCHEMA CASCADE, solo local
-psql -U angel -d camperlog -f database/camperlog_datos.sql
+sudo -u postgres psql < database/camperlog_bd.sql                 # ⚠ DROP SCHEMA CASCADE, solo local (stdin: postgres no lee tu home)
+sudo -u postgres psql -d camperlog < database/camperlog_datos.sql
 cd frontend && node tests/run.mjs                # ❌ aún no existe
 ```
 

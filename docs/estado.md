@@ -13,23 +13,12 @@ Registro de por dónde vamos y de las diferencias entre el `README.md` (arquitec
 
 | Fase | Qué | Detalle |
 | --- | --- | --- |
-| — | Documentación | `AGENTS.md` reescrito · `README.md` sincronizado a **PHP 8.6** (4 menciones) |
+| — | Documentación | `AGENTS.md` reescrito · `README.md` con **Puesta en marcha completa** (requisitos → BD → backend → frontend) |
 | — | Decisiones | **PHP 8.6** · **sin framework** (Opción A) · **JWT propio HS256** · router en `src/Core/` |
 | — | Entorno | Instalado por la persona: PHP 8.6.0 (+`pdo_pgsql`), Composer 2.7.1, PostgreSQL 16.16 |
+| — | Renombrado | Carpeta `~/CampeLog` → **`~/CamperLog`** · repo GitHub → **`angelmmgc/CamperLog`** (remoto actualizado y verificado) |
 | **Fase 1 · paso 1** | Esqueleto backend | 9 archivos, 579 líneas, verificado (ver §2) |
-
-### ⏳ Bloqueado — Tarea C (la ejecuta la persona, necesita sudo)
-
-```bash
-sudo -u postgres psql -c "CREATE ROLE angel LOGIN PASSWORD 'TU_CLAVE';"
-sudo -u postgres psql -c "CREATE DATABASE camperlog OWNER angel;"
-psql -U angel -d camperlog -f database/camperlog_bd.sql     # ⚠ DROP SCHEMA CASCADE
-psql -U angel -d camperlog -f database/camperlog_datos.sql
-cp backend/.env.example backend/.env    # y poner DB_USER=angel + la clave
-```
-
-> Motivo: PostgreSQL usa autentización `peer` en el socket local. El agente **no
-> tiene sudo**, así que no puede crear roles ni bases de datos.
+| **Fase 1 · paso 1½** | **Tarea C — base de datos** | BD `camperlog`: 3 roles + 13 tablas + seed · `.env` listo con `JWT_SECRET` · prueba PDO **6/6 OK** (ver §2.1) |
 
 ### ▶ Siguiente
 
@@ -66,6 +55,33 @@ conectar el frontend con `core/http.js`.
 
 ---
 
+## 2.1. Verificación de la base de datos (Tarea C — 13 dic 2026)
+
+Ejecutado por la persona (autenticación `peer` → requiere sudo), pasando los
+scripts por **stdin** para que `postgres` no necesite leer la carpeta personal:
+
+```bash
+sudo -u postgres psql < database/camperlog_bd.sql
+sudo -u postgres psql -d camperlog < database/camperlog_datos.sql
+```
+
+| Prueba | Resultado |
+| --- | --- |
+| Roles creados | `camperlog_admin` · `camperlog_usuario` · `camperlog_visitante` ✅ |
+| Tablas en esquema `camperlog` | **13** ✅ |
+| Seed | 5 usuarios · 6 viajes · 8 gastos · 3 roles · 5 vehiculos ✅ |
+| Conexión PDO desde PHP (`Config` + `.env`, TCP 127.0.0.1) | **6/6 OK**: versión PG, 13 tablas, consulta preparada, viajes, `JWT_SECRET` ✅ |
+
+**Bug corregido:** `backend/.env.example` indicaba `DB_USER=camperlog` — un rol que
+**no existe** (el script solo crea `camperlog_admin/usuario/visitante`). Ahora usa
+`camperlog_admin`, el único con acceso total a todas las tablas (el panel de
+administración necesita `usuarios`).
+
+> `backend/.env` ya está creado en local (con `JWT_SECRET` aleatorio) y **no se
+> versiona** (verificado con `git check-ignore`).
+
+---
+
 ## 3. Huecos README ↔ disco
 
 Diferencias verificadas. **No documentar como existentes lo que sigue aquí:**
@@ -74,10 +90,10 @@ Diferencias verificadas. **No documentar como existentes lo que sigue aquí:**
 | --- | --- | --- |
 | `frontend/js/data/services.js` | Capa de servicios activa | **No existe** — pero 11 módulos lo importan → frontend **roto** |
 | `frontend/js/data/mock.js` | Datos de ejemplo | **No existe** |
-| `frontend/tests/run.mjs` | `node tests/run.mjs` funciona | **No existe** `frontend/tests/` |
+| `frontend/tests/run.mjs` | — (ahora marcado ⚠ pendiente en Puesta en marcha) | **No existe** `frontend/tests/` |
 | `frontend/package.json` | Listado en estructura | **No existe** |
 | `backend/src/` (Auth, Controllers, Services, Repositories) | API implementada | **Parcial:** existen `Core/` y `Config/`. **Faltan** Auth, Middleware, Controllers, Services, Repositories |
-| `database/schema.sql`, `seed.sql` | Esquema y seed | **0 bytes**; el real es `camperlog_bd.sql` / `camperlog_datos.sql` |
+| `database/schema.sql`, `seed.sql` | — (ahora marcados ⚠ placeholders en la estructura) | **0 bytes**; el real es `camperlog_bd.sql` / `camperlog_datos.sql` |
 | `frontend/js/layout/` | Carpeta `layout` | El disco dice **`layaout/`** (typo) |
 | `main-app.js` | Carga el shell privado | Importa `"layout/…"` **sin `./`** y la carpeta se llama `layaout` → **roto** |
 | `frontend/sw.js` | — | **0 bytes** |
